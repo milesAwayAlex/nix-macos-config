@@ -1818,6 +1818,19 @@ the retry line about every 10 seconds. A `-L` server now has no `desk`.
 Tested on tmux 3.7b with scratch servers on sockets named `default` and
 `trial`.
 
+*2026-11-27:* the `desk` session is retired, at Alex's word: "it was an
+ugly fix for when we didn't have a message system". Each of its sessions is
+a `carman go` window (D47), `desk/NAME`. The loop, the `desk` command and
+both key tables are gone. `set-clipboard on` stays, for those windows.
+- The sessions stay where they were, as sessions of carman's agent `desk`
+  in its standing pod, which nothing ties to an attached client.
+- carman's `scripts/deploy.sh devvm agent attach desk` still attaches to
+  the pod's whole tmux, the way in when the dispatcher or `carman go` is
+  broken (carman's RECOVERY.md). The pod's status bar stays for that.
+- A tmux server started before the switch keeps its `desk` session until
+  it is killed (`tmux kill-session -t desk`). That ends only the Mac's
+  client there.
+
 ## D39 — Postgres and Redis run in the dev VM's cluster *(2026-11-22)*
 
 **Decision.** The services the work code expects at their default ports run
@@ -1959,6 +1972,12 @@ file beside its flags.
   the pulled copy; the kubelet's image GC removes unused ones at 80 %. A
   tag that any workload names is never dropped, so what the kubelet frees
   comes back by a pull.
+  *2026-11-27:* an image that is only ever built on, never run, such as
+  carman's agent base, looks unused to the kubelet and goes first. That
+  base went at 21:54 UTC, when the disk reached 80 %. An image labeled
+  `io.cri-containerd.pinned=pinned` (`k3s ctr -n k8s.io images label`) is
+  pinned in the CRI and the kubelet skips it, as it does the pause image.
+  Labeling it, and removing a superseded one, is up to whoever builds it.
 - The pod's side — the hostPath, the supplemental group, a `buildctl` 0.30
   client — is carman's.
 
@@ -2323,3 +2342,98 @@ rights over the namespace, so no pod can send as Alex.
 keeps only the token's SHA-256, and the token is in carman's
 `.local/dispatcher-owner.token` on the Mac. The host token kept its value.
 Pinned at e648284.
+
+## D47 — `carman go` on the Mac: a window of Alex's tmux for each agent session *(2026-11-27)*
+
+**Decision.** `carman` on PATH is carman's program (`pkgs.carman.carman`,
+carman ADR 0057) behind a wrapper in `modules/home/work.nix`, which sets it
+up for this Mac:
+- the cluster's context and namespace;
+- the dispatcher's address;
+- the host token from the keychain (`dispatcher-host-token`, D46) when the
+  environment has none;
+- carman's checkout, for kept job conversations.
+
+Outside tmux the wrapper simply runs the program. Inside tmux,
+`carman go [NAME]` opens a window named for the session, or selects the one
+already open, running `carman go --keep NAME`. The program resolves the
+name (`--print`), so this repository never repeats its rules. `prefix G`
+opens the picker as a popup.
+
+Alex decided this on 2026-11-27, through carman: one command that lists the
+sessions, those waiting on him first, and puts him in one, with a window of
+his own tmux for each.
+
+- A window closes when Alex leaves the session (exit 0). When the attach
+  fails, the window stays open showing the error. `--keep` retries a
+  dropped connection. Closing the window ends the attach, and the pod
+  removes its view.
+- A window is named by the session's address (AGENT/NAME), with `.` and `:`
+  replaced by `-`.
+- The pod's view has no prefix and no status line, so every key except this
+  tmux's prefix reaches the session.
+
+*2026-11-27:* the `desk` session is gone (D38). Its sessions are `carman go`
+windows like any other (`desk/NAME`).
+
+*2026-11-28:* `carman go --new NAME [--in AGENT] [--dir DIR] [--model MODEL]`
+(carman d64b6db) opens a session in a standing agent's pod. Inside tmux
+the wrapper gives it a window of its own, as for `carman go NAME`, named
+`AGENT/NAME` when `--in` names the agent and `NAME` otherwise. Without
+`--in` the program asks for the agent in that window; leaving the question
+(status 130) closes the window through a `pane-died` hook. A refused name
+stays on screen.
+- The program has to be the pane's own process, by `exec`. With a shell
+  above it, closing the window hangs up the whole process group at once:
+  the attach's `kubectl` children die before the program can tell the pod
+  it is leaving, and the view waits out the 90 s timeout. Exec'd, the
+  program alone is hung up first, and the view goes at once.
+
+**Tested** on 2026-11-27:
+- The wrapper, against a stub of the interface in a throwaway tmux server:
+  opening, reusing, a dotted name, opening from `desk`, an unknown name, a
+  failed and a clean exit, and outside tmux.
+- The real program at carman 12af982: listing, resolving a name, and an
+  unknown name.
+- The real program at carman's 8c2b236, against the deployed pods, in a
+  throwaway server running this
+  configuration with a real client attached:
+  - a window shows the session, with no status line from the pod;
+  - `prefix c` opens a window of this tmux, not the pod's;
+  - typed text reaches the session;
+  - two windows show two sessions of one pod at once;
+  - killing the attach's `kubectl` reattaches within seconds;
+  - closing the window ends `carman` and its `kubectl` within seconds.
+
+  The first try found a bug: `carman` did not end on a hangup, so a closed
+  window left `carman`, its `kubectl` and the pod's view running. carman
+  fixed it in 8c2b236. 8c2b236 also left a zombie child after each attach,
+  fixed in 0e174aa. At 0e174aa an attach and a close leave nothing behind
+  on the Mac.
+- Pinned carman b52a9d0, with its agent image in the pods, 2026-11-27: a
+  closed window's view in the pod was gone within 0.2 s, in both of two
+  runs.
+- Pinned carman 39e5542 (ADR 0071: a view is a tmux session holding only
+  its window), with its image in the pods, 2026-11-27: two windows on two
+  sessions of one pod, closed older first (twice) and newer first (once).
+  Each window showed its own session throughout, the other's view stayed,
+  and each closed window's view was gone within 0.14 s.
+- carman d64b6db, 2026-11-28, through the wrapper in a throwaway server,
+  against agent-desk-0: `--new` without `--in` and no terminal is refused
+  (status 1) and names desk and platform; with `--in desk --model sonnet`
+  the window `desk/NAME` shows the harness on Sonnet; the name is then
+  listed, and a second `--new` of it is refused; closing the window ends
+  its view in 0.28 s and leaves the session running; `carman go desk/NAME`
+  finds it again; `/exit` and `exit` end the window with 0 and the
+  session.
+- Alex, in his own terminal, 2026-11-27: `prefix G` opens the picker, the
+  mouse wheel scrolls the session's history through both tmuxes, copying a
+  selection reaches the Mac's clipboard, and `prefix x` leaves the session
+  running in the pod.
+
+**Known.**
+- A dropped connection leaves its view in the pod for about another 95
+  seconds, until the pod's heartbeat timeout (96 s, measured at carman
+  1dce5f4). A closed window ends it at once, but only when both the pinned
+  program and the pod's image are from carman f48839b or later; with either
+  one older, a closed window also waits out the timeout.

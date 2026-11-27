@@ -24,11 +24,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795764214,
-        "narHash": "sha256-BkfN/SJkRaTnfUdRj7bh4bFH1efFfiTYlglYw5GVLAE=",
+        "lastModified": 1795824379,
+        "narHash": "sha256-T5w3K/fdePEEjX6ryCR8ENLPIo2Ff1d+GkgOuRMQPCA=",
         "owner": "milesAwayAlex",
         "repo": "carman",
-        "rev": "92d3a0db43e81700c23fe44c0582ac848f60a7e8",
+        "rev": "d64b6db9e6cdb0e0a2449043fe60cd75d31588b1",
         "type": "github"
       },
       "original": {

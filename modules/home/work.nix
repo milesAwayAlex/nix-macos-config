@@ -34,74 +34,89 @@ let
   };
   # carman's messaging (D46): this Mac's sessions as its place `host`, with
   # the host token's keychain copy. Without the token the hooks do nothing.
-  dispatcherSettings = pkgs.carman.dispatcher-claude-code-settings;
+  dispatcherUrl = "http://127.0.0.1:8379";
+  dispatcherSettings = pkgs.carman.dispatcher-claude-code-settings.override { url = dispatcherUrl; };
   dispatcherTokenItem = "dispatcher-host-token";
   # `claude --settings` takes one file: hook lists joined per event, allow
   # lists appended, the rest merged.
-  claudeSettings =
-    pkgs.runCommand "claude-code-settings.json" { nativeBuildInputs = [ pkgs.jq ]; }
-      ''
-        jq -s '.[0] as $a | .[1] as $b | $a * $b
-          | .hooks = reduce (($a.hooks, $b.hooks) | to_entries[]) as $e ({}; .[$e.key] += $e.value)
-          | .permissions.allow = ($a.permissions.allow // []) + ($b.permissions.allow // [])' \
-          ${cmemSettings} ${dispatcherSettings} > $out
-      '';
+  claudeSettings = pkgs.runCommand "claude-code-settings.json" { nativeBuildInputs = [ pkgs.jq ]; } ''
+    jq -s '.[0] as $a | .[1] as $b | $a * $b
+      | .hooks = reduce (($a.hooks, $b.hooks) | to_entries[]) as $e ({}; .[$e.key] += $e.value)
+      | .permissions.allow = ($a.permissions.allow // []) + ($b.permissions.allow // [])' \
+      ${cmemSettings} ${dispatcherSettings} > $out
+  '';
 
-  # The agent pod's tmux, attached from this terminal (D38). carman's deploy
-  # script, from its checkout, knows the pod and how to attach.
-  desk = pkgs.writeShellApplication {
-    name = "desk";
-    runtimeInputs = [ pkgs.kubectl ];
+  # `carman go` (D47): carman's program, configured for this Mac. Inside tmux,
+  # `carman go [NAME]` opens or selects a window for the session, running
+  # `carman go --keep`, instead of attaching in place.
+  carmanGo = pkgs.writeShellApplication {
+    name = "carman";
+    runtimeInputs = [
+      config.programs.tmux.package
+      pkgs.coreutils
+      pkgs.gawk
+      pkgs.fzf
+    ];
     text = ''
-      exec ${lib.escapeShellArg "${config.home.homeDirectory}/code/tmp/carman/scripts/deploy.sh"} devvm agent attach desk
+      prog=${lib.getExe pkgs.carman.carman}
+      export CARMAN_CONTEXT=devvm CARMAN_NAMESPACE=carman
+      export CARMAN_CHECKOUT=${lib.escapeShellArg "${config.home.homeDirectory}/code/tmp/carman"}
+      export CARMAN_KUBECTL=${lib.getExe pkgs.kubectl}
+      export CARMAN_DISPATCHER_URL=${dispatcherUrl}
+      if [ -z "''${DISPATCHER_TOKEN:-}" ]; then
+        if ! DISPATCHER_TOKEN=$(${readKeychain dispatcherTokenItem}); then
+          echo "carman: no ${dispatcherTokenItem} in the keychain; run keychain-sync" >&2
+          exit 1
+        fi
+        export DISPATCHER_TOKEN
+      fi
+      if [ "''${1:-}" != go ] || [ -z "''${TMUX:-}" ]; then exec "$prog" "$@"; fi
+      shift
+      # A new session (--new NAME) gets a window of its own, named AGENT/NAME
+      # when --in names the agent; the window's run has --keep.
+      args=("$@") new="" in="" keep=""
+      for ((i = 0; i < ''${#args[@]}; i++)); do
+        case ''${args[i]} in
+          --new) new=''${args[i + 1]:-} ;;
+          --in) in=''${args[i + 1]:-} ;;
+          --keep) keep=1 ;;
+        esac
+      done
+      if [ -n "$new" ] && [ -z "$keep" ]; then
+        name=''${in:+$in/}$new
+        name=''${name//[.:]/-}
+        sess=$(tmux display-message -p '#{session_name}')
+        win=$(tmux new-window -d -P -F '#{window_id}' -t "=$sess:" -n "$name" -- "$(realpath "$0")" go --keep "$@")
+        tmux set-option -w -t "$win" remain-on-exit failed
+        # Leaving the choice of agent (130) closes the window, as a leave does.
+        tmux set-hook -w -t "$win" pane-died 'if -F "#{==:#{pane_dead_status},130}" kill-pane'
+        tmux switch-client -t "$win" 2>/dev/null || tmux select-window -t "$win"
+        exit
+      fi
+      for arg; do case $arg in -*) exec "$prog" go "$@" ;; esac; done
+      [ $# -le 1 ] || exec "$prog" go "$@"
+      status=0
+      target=$("$prog" go --print "$@") || status=$?
+      if [ "$status" -ne 0 ]; then
+        # A cancelled pick (130) closes the popup; an error stays to be read.
+        if [ "$status" -ne 130 ] && [ -n "''${CARMAN_POPUP:-}" ]; then read -r -p "(enter to close) " _; fi
+        exit "$status"
+      fi
+      # A window name may not hold tmux's target separators.
+      name=''${target//[.:]/-}
+      win=$(tmux list-windows -a -F '#{window_id}''\t#{window_name}' |
+        awk -F '\t' -v n="$name" '$2 == n {print $1; exit}')
+      if [ -z "$win" ]; then
+        sess=$(tmux display-message -p '#{session_name}')
+        win=$(tmux new-window -d -P -F '#{window_id}' -t "=$sess:" -n "$name" -- "$(realpath "$0")" go --keep "$target")
+        # A failed attach stays on screen to be read; a deliberate leave closes it.
+        tmux set-option -w -t "$win" remain-on-exit failed
+      fi
+      tmux switch-client -t "$win" 2>/dev/null || tmux select-window -t "$win"
     '';
   };
-  # What the `desk` session runs: the attach, again whenever it ends, so the
-  # session outlives a pod or VM restart. 0 means the pod's client was
-  # detached there; anything else means the pod is unreachable.
-  deskLoop = pkgs.writeShellScript "desk-loop" ''
-    while true; do
-      if ! ${lib.getExe desk}; then
-        echo "desk: the agent pod is not reachable; trying again in 5 seconds"
-        sleep 4
-      fi
-      sleep 1
-    done
-  '';
-  # Inside `desk`, prefix + these act on this Mac's tmux, as in any other
-  # session: choosing, switching and leaving sessions. Every other prefixed
-  # key is the pod's, g among them, so its reading split is a pane there.
-  deskLocalKeys = {
-    "(" = "switch-client -p";
-    ")" = "switch-client -n";
-    w = "choose-tree -Zw";
-    B = "switch-client -l";
-    d = "detach-client";
-    D = "choose-client -Z";
-    C-z = "suspend-client";
-  };
-  deskForwardedKeys = lib.subtractLists (lib.attrNames deskLocalKeys) (
-    lib.stringToCharacters "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?"
-    ++ map (c: "C-${c}") (lib.stringToCharacters "abcdefghijklmnopqrstuvwxyz")
-    ++ [
-      "C-Space"
-      "Space"
-      "Enter"
-      "Escape"
-      "Tab"
-      "BSpace"
-      "Up"
-      "Down"
-      "Left"
-      "Right"
-      "PageUp"
-      "PageDown"
-      "Home"
-      "End"
-    ]
-  );
-  # A key as one tmux config token.
-  tmuxKey = key: if key == "'" then "\"'\"" else "'${key}'";
+  # The picker, as a popup of whichever session the key is pressed in.
+  carmanGoPopup = "display-popup -E -w 80% -h 60% -e CARMAN_POPUP=1 ${lib.getExe carmanGo} go";
 
   # Keychain copies of 1Password items, service name to reference (D35):
   # tokens that sessions and unattended runs read without a prompt.
@@ -155,35 +170,15 @@ in
     carman.cmem
     # Messaging's client: an agent runs `dispatcher send` and the rest by name.
     carman.dispatcher
+    carmanGo
     keychainSync
-    desk
   ];
 
-  # The pod's tmux as `desk`, a session of this server made at its start
-  # (D38): tmux ls lists it and tmux attach -t desk enters it. Its own
-  # status and prefix are off, so the bar is the pod's; C-Space there opens
-  # deskprefix, where the session keys act here and the rest go to the pod
-  # as prefix+key. set-clipboard on passes the pod's copies out.
-  # Only the default server makes it: a second desk (a `tmux -L` server reads
-  # this file too) attaches as the same place, and each takes the other's client.
+  # set-clipboard on lets a copy made in an agent's pod, through a `carman go`
+  # window, reach the terminal (D38, D47).
   programs.tmux.extraConfig = lib.mkAfter ''
     set -g set-clipboard on
-    bind -T desk C-Space switch-client -T deskprefix
-    ${lib.concatStrings (
-      lib.mapAttrsToList (key: command: ''
-        bind -T deskprefix ${tmuxKey key} ${command}
-      '') deskLocalKeys
-    )}
-    ${lib.concatMapStrings (key: ''
-      bind -T deskprefix ${tmuxKey key} send-keys C-Space ${tmuxKey key}
-    '') deskForwardedKeys}
-    %if "#{==:#{b:socket_path},default}"
-    new-session -d -s desk ${deskLoop}
-    set -t desk status off
-    set -t desk prefix None
-    set -t desk prefix2 None
-    set -t desk key-table desk
-    %endif
+    bind G ${carmanGoPopup}
   '';
 
   # 1Password is this machine's ssh agent. Two things about the line itself:

@@ -514,7 +514,8 @@ in
           # of the state disk down to 70 %, which keeps a quarter of it for the
           # cluster's volumes (D40). Pods name images in the registry, which
           # pulls them back; an image built or pulled here only, by nerdctl,
-          # goes too once no pod runs it.
+          # goes too once no pod runs it, unless it is labeled
+          # io.cri-containerd.pinned=pinned.
           "--kubelet-arg=image-gc-high-threshold=80"
           "--kubelet-arg=image-gc-low-threshold=70"
         ];
