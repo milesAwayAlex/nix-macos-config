@@ -34,9 +34,13 @@ let
   };
   # carman's messaging (D46): this Mac's sessions as its place `host`, with
   # the host token's keychain copy. Without the token the hooks do nothing.
-  dispatcherUrl = "http://127.0.0.1:8379";
-  dispatcherSettings = pkgs.carman.dispatcher-claude-code-settings.override { url = dispatcherUrl; };
-  dispatcherTokenItem = "dispatcher-host-token";
+  dispatcherHost = import ../dispatcher-host.nix;
+  dispatcherUrl = dispatcherHost.url;
+  dispatcherSettings = pkgs.carman.dispatcher-claude-code-settings.override {
+    url = dispatcherUrl;
+    inherit (dispatcherHost) place;
+  };
+  dispatcherTokenItem = dispatcherHost.tokenItem;
   # `claude --settings` takes one file: hook lists joined per event, allow
   # lists appended, the rest merged.
   claudeSettings = pkgs.runCommand "claude-code-settings.json" { nativeBuildInputs = [ pkgs.jq ]; } ''
@@ -63,6 +67,10 @@ let
       export CARMAN_CHECKOUT=${lib.escapeShellArg "${config.home.homeDirectory}/code/tmp/carman"}
       export CARMAN_KUBECTL=${lib.getExe pkgs.kubectl}
       export CARMAN_DISPATCHER_URL=${dispatcherUrl}
+      # The program reads the owner's token from this file only for the owner's
+      # commands; the token itself is never in the environment.
+      export CARMAN_OWNER_TOKEN_FILE="$CARMAN_CHECKOUT/.local/dispatcher-owner.token"
+      export CARMAN_SANDBOX=sandbox
       if [ -z "''${DISPATCHER_TOKEN:-}" ]; then
         if ! DISPATCHER_TOKEN=$(${readKeychain dispatcherTokenItem}); then
           echo "carman: no ${dispatcherTokenItem} in the keychain; run keychain-sync" >&2
@@ -109,8 +117,6 @@ let
       if [ -z "$win" ]; then
         sess=$(tmux display-message -p '#{session_name}')
         win=$(tmux new-window -d -P -F '#{window_id}' -t "=$sess:" -n "$name" -- "$(realpath "$0")" go --keep "$target")
-        # A failed attach stays on screen to be read; a deliberate leave closes it.
-        tmux set-option -w -t "$win" remain-on-exit failed
       fi
       tmux switch-client -t "$win" 2>/dev/null || tmux select-window -t "$win"
     '';

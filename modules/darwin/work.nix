@@ -44,6 +44,22 @@ let
     '';
   };
 
+  # carman's watcher for this Mac's sessions (ADR 0076, D46): it tells the
+  # dispatcher when a session's harness has gone. The token is read at start.
+  dispatcherHost = import ../dispatcher-host.nix;
+  dispatcherAttend = pkgs.writeShellApplication {
+    name = "dispatcher-attend";
+    text = ''
+      if ! DISPATCHER_TOKEN=$(/usr/bin/security find-generic-password -s ${dispatcherHost.tokenItem} -a "$USER" -w 2>/dev/null); then
+        echo "dispatcher-attend: no ${dispatcherHost.tokenItem} in the login keychain; run keychain-sync" >&2
+        exit 1
+      fi
+      export DISPATCHER_TOKEN DISPATCHER_URL=${dispatcherHost.url} DISPATCHER_PLACE=${dispatcherHost.place}
+      exec ${lib.getExe pkgs.carman.dispatcher} attend
+    '';
+  };
+  attendLog = "${config.users.users.${config.system.primaryUser}.home}/Library/Logs/dispatcher-attend.log";
+
   # The CA bundle the employer's endpoint scanner builds for nix and keeps
   # current: the stock roots, the machine's, and its own.
   scannerCaBundle = "/Library/Application Support/AikidoSecurity/EndpointProtection/run/endpoint-protection-nix-combined-ca.pem";
@@ -141,5 +157,16 @@ in
 
     # The cluster's backups (D43), on this Mac rather than in the VM.
     objects.enable = true;
+  };
+
+  # Up from login to logout, as a user agent: the token is in the login keychain.
+  environment.systemPackages = [ dispatcherAttend ];
+  launchd.user.agents.dispatcher-attend.serviceConfig = {
+    ProgramArguments = [ (lib.getExe dispatcherAttend) ];
+    RunAtLoad = true;
+    KeepAlive = true;
+    ThrottleInterval = 30;
+    StandardOutPath = attendLog;
+    StandardErrorPath = attendLog;
   };
 }

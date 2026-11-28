@@ -287,8 +287,9 @@ in
     # The caps the daemon's own GC does not cover: image records in the
     # agents namespace (the registry is where builds are meant to go), and
     # the registry itself — tags not pushed for a week, then older ones
-    # while it is over its cap. A tag a workload names is kept: the kubelet
-    # frees images no pod is running, and pulls them back from here.
+    # while it is over its cap. A tag a workload names is kept, and so is a
+    # manifest it names by digest: the kubelet frees images no pod is
+    # running, and pulls them back from here.
     systemd.services.agent-builds-prune = {
       description = "Prune what the agents' builds keep";
       startAt = "daily";
@@ -316,6 +317,21 @@ in
             | ltrimstr("${registry}/")' | sort -u >"$named"
 
         tags=${registryDir}/docker/registry/v2/repositories
+        # --delete-untagged takes every manifest no tag points at, so one a
+        # workload names by digest gets a tag for the length of the collection.
+        hold() {
+          { grep -F '@sha256:' "$named" || true; } | while read -r ref; do
+            repo=''${ref%%@*} repo=''${repo%%:*} digest=''${ref##*@} hex=''${ref##*@sha256:}
+            [ -e "$tags/$repo/_manifests/revisions/sha256/$hex/link" ] || continue
+            held=$tags/$repo/_manifests/tags/held-''${hex:0:12}
+            mkdir -p "$held/current" "$held/index/sha256/$hex"
+            printf %s "$digest" >"$held/current/link"
+            printf %s "$digest" >"$held/index/sha256/$hex/link"
+          done
+        }
+        release() {
+          if [ -d "$tags" ]; then find "$tags" -path '*/_manifests/tags/held-*' -prune -exec rm -rf {} +; fi
+        }
         prune() {
           if [ -d "$tags" ]; then
             find "$tags" -path '*/_manifests/tags/*/current/link' "$@" -printf '%h\n' |
@@ -325,10 +341,12 @@ in
                 grep -qxF "''${rel%%/_manifests/tags/*}:''${rel##*/}" "$named" || rm -rf "$dir"
               done
           fi
+          hold
           registry garbage-collect --delete-untagged ${config.services.dockerRegistry.configFile}
+          release
         }
         systemctl stop docker-registry
-        trap 'rm -f "$named"; systemctl start docker-registry' EXIT
+        trap 'rm -f "$named"; release; systemctl start docker-registry' EXIT
         prune -mtime +7
         for age in "-mtime +2" "-mtime +0" "-mmin +60"; do
           [ "$(du -sm ${registryDir} | cut -f1)" -le ${toString registryCapMiB} ] && break

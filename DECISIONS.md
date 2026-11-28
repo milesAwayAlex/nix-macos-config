@@ -1951,6 +1951,17 @@ The disk (84%, 20 GB free, 2026-11-22) is images: 94 untagged, nearly all
 superseded builds from carman's deploys, beside 15 `carman-agent` and 7
 `agent-base` tags.
 
+*2026-11-28:* a manifest a workload names by digest is held through the
+registry's garbage collection by a tag of its own (`held-` and 12 hex
+digits of the digest), removed after it. `--delete-untagged` takes every
+manifest no tag points at, and since carman ce27df4 a trial's images have
+one tag each that moves with every build while the trial runs them by
+digest. Tested on a copy of the tag records with the blobs mounted
+read-only, garbage collection as a dry run (distribution 3.1.1), with the
+unit's own script: untagged, a named manifest was eligible for deletion;
+held, it was marked, an unnamed untagged one still went, and no held tag
+was left.
+
 **Measured** with a throwaway daemon and registry, since removed: as uid
 10001 without group 10100 the socket refused the connection, and with it a
 build pushed `localhost:5050/probe:1`; a pod pulled that image in 28 ms and
@@ -2343,6 +2354,25 @@ keeps only the token's SHA-256, and the token is in carman's
 `.local/dispatcher-owner.token` on the Mac. The host token kept its value.
 Pinned at e648284.
 
+*2026-11-28:* carman's watcher for the place runs here (carman d632b4b, ADR
+0076). The user agent `org.nixos.dispatcher-attend` runs `dispatcher attend`
+with the host token, read from the keychain at each start. The sessions'
+`SessionStart` hook records each harness's process under
+`~/.local/state/dispatcher/harness`. The watcher tells the dispatcher a
+session has ended once that process has gone, within about 20 s instead of
+the day's rule. It opens nothing, and no notice command is set: Alex's
+agents reach him through Slack.
+- After `keychain-sync` changes the host token, restart the watcher:
+  `launchctl kickstart -k gui/$UID/org.nixos.dispatcher-attend`. Its log is
+  `~/Library/Logs/dispatcher-attend.log`.
+- The address, the place and the token's item are in
+  `modules/dispatcher-host.nix`, read by the hooks and by the watcher.
+- Tested before the switch: the new hook, run from a session's shell,
+  recorded that session's `claude` (process id and start time, as `ps`
+  gives them). The wrapper, started with only `HOME` and `USER` in its
+  environment, reached the dispatcher with the host token, attended, and
+  ended with 0 on SIGTERM.
+
 ## D47 — `carman go` on the Mac: a window of Alex's tmux for each agent session *(2026-11-27)*
 
 **Decision.** `carman` on PATH is carman's program (`pkgs.carman.carman`,
@@ -2352,7 +2382,11 @@ up for this Mac:
 - the dispatcher's address;
 - the host token from the keychain (`dispatcher-host-token`, D46) when the
   environment has none;
-- carman's checkout, for kept job conversations.
+- carman's checkout, for kept job conversations;
+- the path of the owner's token in that checkout
+  (`.local/dispatcher-owner.token`, never its value), for the owner's
+  commands;
+- the sandbox's namespace, for `carman top`.
 
 Outside tmux the wrapper simply runs the program. Inside tmux,
 `carman go [NAME]` opens a window named for the session, or selects the one
@@ -2383,11 +2417,30 @@ the wrapper gives it a window of its own, as for `carman go NAME`, named
 `--in` the program asks for the agent in that window; leaving the question
 (status 130) closes the window through a `pane-died` hook. A refused name
 stays on screen.
-- The program has to be the pane's own process, by `exec`. With a shell
-  above it, closing the window hangs up the whole process group at once:
-  the attach's `kubectl` children die before the program can tell the pod
-  it is leaving, and the view waits out the 90 s timeout. Exec'd, the
-  program alone is hung up first, and the view goes at once.
+- The wrapper runs the program as the pane's own process, by `exec`, so
+  the `pane-died` hook reads the program's own status. Before carman
+  52494f9 that was also what made a closed window end its view at once:
+  under a shell, closing the window hung up the whole process group, the
+  heartbeat's `kubectl` died before the program could tell the pod it was
+  leaving, and the view waited out the 90 s timeout. 52494f9 starts that
+  `kubectl` in a process group of its own.
+
+*2026-11-30:* pinned carman 1981596. Going to a session now marks its
+messages read (carman 3f9f941, 6e19da9). That, `carman status`, `plan` and
+`inbox` need the owner's token, so the wrapper names its file in
+`CARMAN_OWNER_TOKEN_FILE`; the program reads it only for those commands.
+The previous pin, f0f0202, marked nothing read, and the wrapper named no
+owner's token. `carman top` (carman 0621a9d) shows the sandbox beside the
+installation; `CARMAN_SANDBOX` names its namespace. Since carman 9926b6e,
+`carman go` attaches to a kept conversation already open in a resume pod
+instead of failing on it, `--keep` waits out a pod's restart, and an error
+stays on screen until a key is pressed.
+- So the window for an existing session no longer keeps its pane after a
+  failed exit: the program's own pause already held the reason, and the
+  dead pane after it was a second thing to close.
+- A `--new` window keeps it. The program reports a misspelled option
+  before its pause, so without the dead pane that window would close
+  without a word.
 
 **Tested** on 2026-11-27:
 - The wrapper, against a stub of the interface in a throwaway tmux server:
@@ -2426,6 +2479,10 @@ stays on screen.
   its view in 0.28 s and leaves the session running; `carman go desk/NAME`
   finds it again; `/exit` and `exit` end the window with 0 and the
   session.
+- carman 52494f9, 2026-11-28, under a shell: a window of a throwaway
+  server ran `sh -c "carman go --keep platform/go-trial; sleep 60"` with the
+  real `kubectl`. Closing the window ended the pod's view in 0.14, 0.27
+  and 0.12 s (three runs). The same check at d64b6db left it for 99.8 s.
 - Alex, in his own terminal, 2026-11-27: `prefix G` opens the picker, the
   mouse wheel scrolls the session's history through both tmuxes, copying a
   selection reaches the Mac's clipboard, and `prefix x` leaves the session

@@ -246,7 +246,8 @@ long as `devvm.dockerShims` is off for the host.
   answered empty), but not the node, the pods, the services or the Mac. Caps: 10 GB of build
   cache, the `agents` namespace's images pruned daily, and the registry's
   tags dropped after a week unpushed, sooner while it is over 15 GiB, except
-  a tag a workload names (`agent-builds-prune`, daily). The Mac's own builds keep the other daemon,
+  a tag a workload names; untagged manifests go too, except one a workload
+  names by digest (`agent-builds-prune`, daily). The Mac's own builds keep the other daemon,
   whose cache is capped at 25 GB.
 - **The object store** (D43) is on the Mac, not in the VM: versitygw,
   `org.nixos.devvm-objects`, on `127.0.0.1:7070`, which the cluster reaches
