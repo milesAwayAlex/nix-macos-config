@@ -2442,6 +2442,12 @@ stays on screen until a key is pressed.
   before its pause, so without the dead pane that window would close
   without a word.
 
+*2026-12-01:* pinned carman 93593dc. `carman go` to a standing agent's
+session that was closed (its harness quit, then the shell left in its
+window) opens the conversation again in its pod before the view, where
+before it refused for want of a window, and `--keep` retried that for five
+minutes.
+
 **Tested** on 2026-11-27:
 - The wrapper, against a stub of the interface in a throwaway tmux server:
   opening, reusing, a dotted name, opening from `desk`, an unknown name, a
