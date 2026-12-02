@@ -51,10 +51,12 @@ let
       # Grouped sessions list the same shared pane more than once.
       pane=''${panes%%$'\n'*}
       session=$2
+      # Where a new pane goes; an open one stays where it is.
+      if [ "''${3:-}" = below ]; then split=(-v); else split=(-h -l 59); fi
       if [ -z "$pane" ]; then
         directory="$HOME/.scratchpad"
         mkdir -p "$directory"
-        pane=$(tmux split-window -h -l 59 -t "$session:.$1" -c "$directory" \
+        pane=$(tmux split-window "''${split[@]}" -t "$session:.$1" -c "$directory" \
           -P -F '#{pane_id}' \
           ${config.programs.vim.package}/bin/vim "$directory/scratchpad.md")
         tmux set-option -p -t "$pane" @scratchpad 1
@@ -137,6 +139,11 @@ in
       bind N next-window -a
       bind P previous-window -a
 
+      # Join tab N's active pane beside this pane, as s and v would split it;
+      # the inverse of break-pane (!). The prompt takes one digit, no Enter.
+      bind a command-prompt -1N -p "join tab (right):" "join-pane -h -s ':%%'"
+      bind A command-prompt -1N -p "join tab (below):" "join-pane -v -s ':%%'"
+
       # Render the last copy as markdown in a reading split: the clipboard on
       # the Mac, elsewhere tmux's newest buffer, where copies made inside this
       # tmux land (set-clipboard). glo (glow.nix) unwraps the paragraphs and
@@ -151,6 +158,7 @@ in
       # Persistent Markdown scratchpad; Vim owns saving and explicit copying.
       # Session IDs contain '$'; single quotes protect them from the shell.
       bind e run-shell "${scratchpad}/bin/tmux-scratchpad '#{pane_id}' '#{session_id}'"
+      bind E run-shell "${scratchpad}/bin/tmux-scratchpad '#{pane_id}' '#{session_id}' below"
 
       # Whole scrollback → the clipboard (sharing, feeding to Claude): pbcopy
       # on the Mac, elsewhere OSC 52 through to the outer terminal.

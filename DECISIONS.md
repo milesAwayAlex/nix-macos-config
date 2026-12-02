@@ -1163,6 +1163,11 @@ other apps” prompts. Containing the workspace avoids those accesses without
 granting broader permissions. Existing drafts move from `~/.scratchpad.md`
 to `~/.scratchpad/scratchpad.md`; the draft itself remains unmanaged.
 
+*2026-12-01:* `prefix E` opens the same draft in a pane below the current
+one, at tmux's default half height, for a window too narrow for a side pane.
+The one-editor rule still holds: when the scratchpad is already open, `E`
+selects it where it is, as `e` does, rather than moving it.
+
 **Revisit when.** One draft stops being enough, or scratchpads need to be
 shared across independent tmux servers.
 
@@ -1218,6 +1223,14 @@ are repeatable. Adjacent swaps wrap natively at the ends; wrapping exchanges
 the first and last windows. Explicit source selection prevents a marked
 window from taking the current window's place as the swap source. `T`
 is unbound; there are no separate beginning/end movement keys.
+
+*2026-12-02:* `prefix a` and `prefix A` ask for a tab's number and join that
+tab beside the current pane, right and below, as `s` and `v` split it: the
+reverse of tmux's own `prefix !`, which breaks a pane out into a tab.
+- The prompt takes one digit and acts on it without Enter. Tabs past 9 are
+  out of its reach; there are rarely that many.
+- A split tab gives its active pane, as `join-pane` does. Fitting its whole
+  layout in was considered and dropped: `!` and `z` cover the rest.
 
 ## D31 — Merge the remote base branch with gup/gupp *(2026-09-23)*
 
@@ -2447,6 +2460,13 @@ session that was closed (its harness quit, then the shell left in its
 window) opens the conversation again in its pod before the view, where
 before it refused for want of a window, and `--keep` retried that for five
 minutes.
+
+*2026-12-02:* a session's pane carries its target as the pane option
+`@carman`, and `carman go` finds it by that before the window's name, so a
+session joined into another tab (`prefix a`, D30) is still gone to, not
+opened a second time. A window from before the tag is still found by its
+name, but is not tagged then: in a split window the name does not say
+which pane is the session's.
 
 **Tested** on 2026-11-27:
 - The wrapper, against a stub of the interface in a throwaway tmux server:

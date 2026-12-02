@@ -91,10 +91,11 @@ let
         esac
       done
       if [ -n "$new" ] && [ -z "$keep" ]; then
-        name=''${in:+$in/}$new
-        name=''${name//[.:]/-}
+        target=''${in:+$in/}$new
         sess=$(tmux display-message -p '#{session_name}')
-        win=$(tmux new-window -d -P -F '#{window_id}' -t "=$sess:" -n "$name" -- "$(realpath "$0")" go --keep "$@")
+        read -r win pane < <(tmux new-window -d -P -F '#{window_id} #{pane_id}' -t "=$sess:" \
+          -n "''${target//[.:]/-}" -- "$(realpath "$0")" go --keep "$@")
+        tmux set-option -p -t "$pane" @carman "$target"
         tmux set-option -w -t "$win" remain-on-exit failed
         # Leaving the choice of agent (130) closes the window, as a leave does.
         tmux set-hook -w -t "$win" pane-died 'if -F "#{==:#{pane_dead_status},130}" kill-pane'
@@ -110,15 +111,24 @@ let
         if [ "$status" -ne 130 ] && [ -n "''${CARMAN_POPUP:-}" ]; then read -r -p "(enter to close) " _; fi
         exit "$status"
       fi
+      # A session's pane carries its target, so it is found even when joined
+      # into another tab (prefix a); an untagged tab is found by its name.
       # A window name may not hold tmux's target separators.
       name=''${target//[.:]/-}
-      win=$(tmux list-windows -a -F '#{window_id}''\t#{window_name}' |
-        awk -F '\t' -v n="$name" '$2 == n {print $1; exit}')
-      if [ -z "$win" ]; then
+      read -r win pane < <(tmux list-panes -a -F '#{window_id} #{pane_id}''\t#{@carman}' |
+        awk -F '\t' -v t="$target" '$2 == t {print $1; exit}') || true
+      if [ -z "''${win:-}" ]; then
+        read -r win pane < <(tmux list-windows -a -F '#{window_id} #{pane_id}''\t#{window_name}' |
+          awk -F '\t' -v n="$name" '$2 == n {print $1; exit}') || true
+      fi
+      if [ -z "''${win:-}" ]; then
         sess=$(tmux display-message -p '#{session_name}')
-        win=$(tmux new-window -d -P -F '#{window_id}' -t "=$sess:" -n "$name" -- "$(realpath "$0")" go --keep "$target")
+        read -r win pane < <(tmux new-window -d -P -F '#{window_id} #{pane_id}' -t "=$sess:" \
+          -n "$name" -- "$(realpath "$0")" go --keep "$target")
+        tmux set-option -p -t "$pane" @carman "$target"
       fi
       tmux switch-client -t "$win" 2>/dev/null || tmux select-window -t "$win"
+      tmux select-pane -t "$pane"
     '';
   };
   # The picker, as a popup of whichever session the key is pressed in.

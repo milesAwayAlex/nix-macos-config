@@ -48,7 +48,9 @@ tab in the status bar means the prefix is armed.
 | `c` / `C` | new window right after this one (pane dir) / at the first free slot (start dir) |
 | `b` | last window |
 | `N` / `P` | next / previous window **with activity** (plain `n`/`p` = any window) |
-| `T` | swap current window with slot 0 |
+| `^a` / `^e` | move the current window left / right and follow it (repeats; wraps at the ends) |
+| `a` / `A` | then a tab's number: join that tab beside this pane, right / below (its active pane, if it is split) |
+| `!` | the reverse: break this pane out into a tab of its own (tmux's default) |
 | `B` | last session |
 | `Q` | flash pane numbers |
 | `q` | toggle the status bar |
@@ -57,6 +59,7 @@ tab in the status bar means the prefix is armed.
 | `[` | copy mode - `v` select, `y` yank (stays in copy mode; yank lands on the macOS clipboard) |
 | `g` | render clipboard markdown in a 59-column glow split (`q` closes it) |
 | `e` | open `~/.scratchpad/scratchpad.md` in a 59-column Vim split, or select its existing window in this session; quitting Vim closes the pane |
+| `E` | same, but a new pane opens below at half height; an open scratchpad is selected where it is |
 | `y` | copy the pane's whole scrollback to the macOS clipboard |
 
 Alacritty opens a plain login shell. For a second view of an existing session,
