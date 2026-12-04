@@ -115,6 +115,9 @@ in
   # not reached behaves as it did. The daemon alone: shells have the
   # scanner's own exports (D10).
   launchd.daemons.nix-daemon.serviceConfig.EnvironmentVariables.NIX_SSL_CERT_FILE = buildCaBundle;
+  # nix.conf names the same link, so the `nix` you run — flake inputs come
+  # from GitHub in the client — trusts it without the scanner's nix.conf block.
+  nix.settings.ssl-cert-file = buildCaBundle;
   system.activationScripts.preActivation.text = ''
     install -d -m 0755 /etc/nix
     if [ -r ${lib.escapeShellArg scannerCaBundle} ]; then

@@ -105,6 +105,11 @@ in
       set -g activity-action none
       set -g bell-action none
 
+      # The terminal's ANSI colors for every style not set below; since 3.8 the
+      # default is tmux's own light and dark themes. -q: a pre-3.8 server
+      # re-sourcing this file has no such option.
+      set -sq theme terminal
+
       # Minimal status: transparent bar, window list right-justified against
       # the clocks. Local time stays rightmost and unlabelled.  The status line
       # is strftime'd before #() runs, so a single % inside it would hand date

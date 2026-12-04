@@ -955,10 +955,10 @@ in
             # Remove once nixpkgs' test_tmpdir.py uses unique directories.
             postPatch = (old.postPatch or "") + ''
               substituteInPlace tests/test_tmpdir.py \
-                --replace-fail 'with system_tempdir(Path("/tmp/not-too-long")):' \
-                  'with tempfile.TemporaryDirectory(prefix="nr-", dir="/tmp") as path, system_tempdir(Path(path)):' \
-                --replace-fail 'with system_tempdir(Path("/tmp/long" + ("g" * MAX_TMPDIR_LENGTH))):' \
-                  'with tempfile.TemporaryDirectory(prefix="long" + ("g" * MAX_TMPDIR_LENGTH), dir="/tmp") as path, system_tempdir(Path(path)):'
+                --replace-fail 'with tempfile_tempdir(short_tempdir):' \
+                  'with tempfile.TemporaryDirectory(prefix="nr-", dir="/tmp") as short_tempdir, tempfile_tempdir(short_tempdir):' \
+                --replace-fail 'with tempfile_tempdir("/tmp/long" + ("g" * MAX_TMPDIR_LENGTH)):' \
+                  'with tempfile.TemporaryDirectory(prefix="long" + ("g" * MAX_TMPDIR_LENGTH), dir="/tmp") as path, tempfile_tempdir(path):'
             '';
           }))
           devvm-up

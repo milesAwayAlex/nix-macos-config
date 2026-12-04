@@ -101,6 +101,14 @@ keyboard behavior mid-week.
 (escape hatch: flip to unstable, three input lines), or package freshness
 hurts in Phase 4 (surgical secondary unstable input).
 
+*2026-12-04:* From 26.11 the nixpkgs half of the set is `nixpkgs-26.11`, with
+no `-darwin` suffix. `nixpkgs-26.11-darwin` answers 404 on GitHub and on
+channels.nixos.org; the branches that exist are `nixpkgs-26.11`,
+`nixos-26.11` and `release-26.11`. `nixpkgs-26.11` has a channel, and it is
+the nixpkgs input nix-darwin-26.11's own flake names. So the 26.11 set is
+`nixpkgs-26.11` + `nix-darwin-26.11` + home-manager `release-26.11`. The same
+release dropped x86_64-darwin, which no host here uses.
+
 ## D7 — Git hooks: versioned in-repo, activated per clone *(2026-08-15)*
 
 **Decision.** Hooks live in `.githooks/` under version control and are
@@ -299,6 +307,11 @@ works in the shell can still differ under launchd. One real breakage,
 handled in the same change: `ls -G` is colour on BSD and `--no-group` on
 GNU, so `modules/home/bash` now aliases `ls --color=auto`. `findutils` also
 shadows macOS `locate`, whose database GNU `updatedb` does not maintain.
+
+*2026-12-04:* coreutils 9.12 (nixpkgs 26.11) installs `arch` on macOS too,
+and GNU's only prints the machine name, so it would have broken
+`arch -x86_64 …`, macOS's way to run a command under Rosetta. On macOS the
+profile takes coreutils without `bin/arch`, which leaves `/usr/bin/arch`.
 
 **Revisit when.** Something outside the shell turns out to depend on BSD
 behaviour — reverting is deleting one module.
@@ -1314,6 +1327,14 @@ itself, or nix hands fixed-output builds its own `ssl-cert-file` — either
 makes the link redundant. Or `sandbox` is turned on here: the link's target
 is outside the store, and a sandboxed build cannot read it (NixOS/nix#12698).
 
+*2026-12-04:* nix.conf names the link too (`nix.settings.ssl-cert-file`, work
+hosts only). The 26.11 build's nix.conf is a fresh store path without the
+scanner's block, and with it the client's GitHub fetches (`just update`, a
+new flake input) failed with curl 60, "unable to get local issuer
+certificate", while the daemon was fine. The client's trust no longer waits
+on the scanner rewriting a store file after each switch. A block it still
+adds comes later in the file and names the bundle the link points at.
+
 ## D33 — Claude Code gets carman's memory through the `claude` function *(2026-11-19)*
 
 **Decision.** On the work hosts every Claude Code session runs with carman's
@@ -1572,8 +1593,8 @@ that runs the VM.
   fault, what is wrong and the cure DEVVM.md already gives. It changes
   nothing. A second agent runs it every two minutes and posts a notification
   when the verdict has changed and held for two runs.
-- lima is 2.3.0, from nixpkgs-unstable (`devvm.package`), ahead of the 26.05
-  train's 2.1.3.
+- lima is 2.3.0 or later: the release train's own from 26.11, and until then
+  nixpkgs-unstable's (`devvm.package`), ahead of the 26.05 train's 2.1.3.
 
 **Why.** The cluster carries a workload every Claude Code session expects —
 carman's memory (D33) — which is the trigger the autostart backlog item
@@ -1644,6 +1665,12 @@ now a guest agent restart, which 2.3.0 survives with every forward intact.
 same restart — then the doctor may apply it, rate-limited; 26.11 lands with
 lima at 2.3.0 or later; or the VM's sleep and wake starts producing faults,
 which it has not in 37 days of daily lid-closed sleep.
+
+*2026-12-04:* The unstable override went with 26.11. The train's lima is
+2.3.0, the same store path the override built, so `devvm.package` is back to
+its default, `pkgs.lima`, and the `nixpkgs-unstable` input is gone.
+nixos-lima's own unstable input feeds only a devShell of its own, so it
+follows `nixpkgs` and the lock holds one nixpkgs.
 
 ## D37 — On the work hosts, a plugged-in Mac stays awake while the dev VM runs *(2026-11-20)*
 

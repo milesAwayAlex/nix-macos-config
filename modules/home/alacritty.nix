@@ -45,7 +45,9 @@
       hints.enabled = [
         {
           # Click copies the URL (deliberate; the stock default opens it).
-          regex = "(ipfs:|ipns:|magnet:|mailto:|gemini:|gopher:|https:|http:|news:|file:|git:|ssh:|ftp:)[^\\u0000-\\u001F\\u007F-\\u009F<>\"\\\\s{-}\\\\^⟨⟩`]+";
+          # Alacritty compiles this string as written: the generated TOML
+          # carries it unchanged, so every escape is the regex's own.
+          regex = "(ipfs:|ipns:|magnet:|mailto:|gemini:|gopher:|https:|http:|news:|file:|git:|ssh:|ftp:)[^\\u0000-\\u001F\\u007F-\\u009F<>\"\\s{-}\\^⟨⟩`]+";
           action = "Copy";
           post_processing = true;
           mouse.enabled = true;

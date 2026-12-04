@@ -18,7 +18,7 @@ Declarative macOS machine configuration: flake-based nix-darwin + home-manager (
 ## Repo-specific gotchas
 
 - `modules/home/karabiner/karabiner.json` is canonical. The live file at `~/.config/karabiner/karabiner.json` is converge-copied on switch — never edit the live file; edits are silently overwritten (D2). The same file is also copied to Karabiner's pre-login path by `modules/darwin/input`, so login-window typing depends on it.
-- Inputs are a matched 26.05 release-train set (nixpkgs-26.05-darwin + nix-darwin-26.05 + home-manager release-26.05) — bump all three together, never individually (D6).
+- Inputs are a matched 26.11 release-train set (nixpkgs-26.11 + nix-darwin-26.11 + home-manager release-26.11) — bump all three together, never individually (D6). From 26.11 there is no `nixpkgs-YY.MM-darwin` branch.
 - A **placeholder `hash`** in a `fetchFromGitHub`/`fetchurl` fails here with a
   TLS error rather than a hash mismatch. Get the real hash out of band
   (`nix hash path` on an extracted tree); the network is not the problem. The

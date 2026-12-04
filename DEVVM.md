@@ -294,7 +294,7 @@ the images and the disk sizes are honoured only at creation.
 |---|---|---|
 | Anything in the guest's NixOS config | `modules/nixos/devvm` | `just devvm-rebuild` |
 | The lima units themselves, `lima-init` and `lima-guestagent` — the agent's PATH, say | `modules/nixos/devvm` | `just devvm-rebuild`, then `limactl restart devvm`: neither unit restarts at a switch, by design (D22) |
-| lima itself (`devvm.package`, set in `flake.nix`) | `flake.lock` | `just switch`; the running host agent is the old lima until `just devvm-down`, `just devvm-up` |
+| lima itself (`devvm.package`, nixpkgs' by default) | `flake.lock` | `just switch`; the running host agent is the old lima until `just devvm-down`, `just devvm-up` |
 | The launchd job that keeps the VM | `modules/darwin/devvm.nix` | `just switch` reloads a job whose plist changed, and that restarts the VM. The job names `devvm-run` by its profile path so that nothing else — a new lima, a nixpkgs bump — changes the plist |
 | Whether the Mac stays awake for the VM (`devvm.keepAwake`) | `hosts/<host>.nix`, or `modules/darwin/work.nix` | `just switch`, then `just devvm-down`, `just devvm-up`: the assertion is taken when the VM starts |
 | Which role set this Mac runs (`devvm.guest`) | `hosts/<host>.nix` | `just switch`, then `just devvm-rebuild .#<name>` once — the hostname follows the attribute from there; the template's kubeconfig copy follows the cluster role, so re-sync the instance copy as above |
