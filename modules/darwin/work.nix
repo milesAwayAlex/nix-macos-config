@@ -141,7 +141,7 @@ in
     # The cluster's images outgrew the default 40: a sparse file, so the
     # room costs nothing until used. Read at creation; an existing disk is
     # grown by hand (DEVVM.md, What a change costs).
-    stateDiskSize = "128GiB";
+    stateDiskSize = "192GiB";
 
     # The cluster runs agents on a schedule, at night among other times, and
     # a sleeping Mac freezes the VM under them (D37). The work hosts only.

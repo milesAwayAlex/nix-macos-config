@@ -141,6 +141,7 @@ let
     # carman's egress proxy; carman picks which feeds the proxy. Not for sessions.
     claude-token-account-a = "op://Private/Sparelabs Claude API Key/credential";
     claude-token-account-b = "op://Employee/Personal Claude API Key/credential";
+    claude-token-account-c = "op://Private/Claude Account C Key/credential";
     ${cmemTokenItem} = "op://Private/carman cmem/laptop";
     ${dispatcherTokenItem} = "op://Private/carman dispatcher/host";
   };

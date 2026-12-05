@@ -1580,6 +1580,11 @@ proxy, so one of them is in the cluster at rest, by choice. This repository
 keeps both copies refreshed and never touches the proxy. Neither 1Password
 item was changed.
 
+*2026-12-05:* a third account, `claude-token-account-c`
+(`op://Private/Claude Account C Key`), on Alex's word, when Fable was
+refused on both others. Same class and same path to the proxy as a and b.
+The 1Password item was not changed.
+
 ## D36 — The dev VM is kept up by launchd and checked by a doctor that repairs nothing *(2026-11-19)*
 
 **Decision.** Three things, all in `modules/darwin/devvm.nix`, on every host
