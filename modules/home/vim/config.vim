@@ -295,26 +295,22 @@ autocmd FileType typescript,typescriptreact,javascript,javascriptreact {
 }
 autocmd FileType sql &l:formatprg = g:deps.sqlfluff .. ' format --dialect postgres -'
 
-# Markdown: no LSP formatter anywhere, so ,f pipes through deno fmt (already
-# here for TS; it handles md, json and jsonc too), which wraps prose at 80:
-# the shape a file keeps on disk.
+# Markdown: no LSP formatter anywhere, so it goes through deno fmt (already
+# here for TS; it handles md, json and jsonc too). formatprg, and ,F, wrap
+# prose at 80, the shape a file keeps on disk; ,f and gw wrap at 55, which
+# fits a 59-column pane beside vim's four line-number columns (D26).
 const mdfmt = g:deps.deno .. ' fmt --ext md'
+const mdnarrow = mdfmt .. ' --line-width 55 -'
 autocmd FileType markdown &l:formatprg = mdfmt .. ' -'
 
-# gq is the other direction: it joins prose some tool hard-wrapped, the shape
-# a narrow reading pane wants (tmux `prefix g`) and the one to hand a model.
-# formatexpr is what gq runs when it is set, so ,f keeps formatprg.
-def UnwrapMarkdown(): number
-  # Vim also calls this while typing (auto-wrap); that stays vim's own.
-  if mode() =~# '[iR]'
-    return 1
-  endif
-  var last = v:lnum + v:count - 1
-  var src = getline(v:lnum, last)
-  var out = systemlist(mdfmt .. ' --prose-wrap never -', src)
+# Runs CMD over lines FIRST..LAST and puts its output in their place; false,
+# with the buffer untouched, when it fails.
+def FilterLines(first: number, last: number, cmd: string): bool
+  var src = getline(first, last)
+  var out = systemlist(cmd, src)
   if v:shell_error != 0
     echomsg 'deno fmt: ' .. get(out, 0, 'failed')
-    return 0
+    return false
   endif
   # deno drops the trailing blank lines `ap` selects; without them the
   # paragraph would run into the next.
@@ -323,11 +319,44 @@ def UnwrapMarkdown(): number
     blanks += 1
   endwhile
   out += repeat([''], blanks)
-  deletebufline('%', v:lnum, last)
-  append(v:lnum - 1, out)
+  # Sized first, then overwritten: deleting the whole buffer would leave an
+  # empty line behind the output.
+  if len(out) > len(src)
+    append(last, repeat([''], len(out) - len(src)))
+  elseif len(out) < len(src)
+    deletebufline('%', first + len(out), last)
+  endif
+  setline(first, out)
+  return true
+enddef
+
+# gq is the other direction: it joins prose some tool hard-wrapped, the shape
+# a narrow reading pane wants (tmux `prefix g`) and the one to hand a model.
+# formatexpr is what gq runs when it is set; ,F keeps formatprg.
+def UnwrapMarkdown(): number
+  # Vim also calls this while typing (auto-wrap); that stays vim's own.
+  if mode() =~# '[iR]'
+    return 1
+  endif
+  FilterLines(v:lnum, v:lnum + v:count - 1, mdfmt .. ' --prose-wrap never -')
   return 0
 enddef
 autocmd FileType markdown &l:formatexpr = 'UnwrapMarkdown()'
+
+# gw{motion} wraps the lines it covers at 55 and leaves the cursor where it
+# was, as vim's own gw does.
+var wrapFrom: list<number>
+def WrapNarrow(type = ''): string
+  if type == ''
+    wrapFrom = getcurpos()
+    &operatorfunc = WrapNarrow
+    return 'g@'
+  endif
+  if FilterLines(line("'["), line("']"), mdnarrow)
+    cursor(min([wrapFrom[1], line('$')]), wrapFrom[2])
+  endif
+  return ''
+enddef
 
 # Same map surface the CoC config used.
 nnoremap <silent> gd :LspGotoDefinition<CR>
@@ -347,8 +376,8 @@ nnoremap <silent> <leader>i :LspOrganizeImports<CR>
 nnoremap <silent> <leader>cl :LspCodeLens<CR>
 nnoremap <silent> <leader>lo :LspDocumentSymbol<CR>
 nnoremap <silent> <leader>ls :LspSymbolSearch<CR>
-# ,f means the same everywhere: the language server where it formats,
-# formatprg (markdown, sql) where none does.
+# ,f is the language server where it formats, formatprg (sql) where none
+# does; markdown has keys of its own, below.
 # Runs formatprg in-process rather than through gq. gq filters by appending
 # the program's output below the original lines and deleting them afterwards,
 # and vim serves its event loop while the program runs — so the language
@@ -357,14 +386,15 @@ nnoremap <silent> <leader>ls :LspSymbolSearch<CR>
 # lines here mutates the buffer with no yield in between. It also means a
 # failing formatprg (prettier on any mid-edit syntax error) leaves the buffer
 # untouched, and an already-formatted buffer is not marked modified.
-def FormatBuffer()
-  if empty(&l:formatprg)
+def FormatBuffer(prg = '')
+  var cmd = empty(prg) ? &l:formatprg : prg
+  if empty(cmd)
     execute 'LspFormat'
     return
   endif
   var pos = getcurpos()
   var src = getline(1, '$')
-  var out = systemlist(&l:formatprg, src)
+  var out = systemlist(cmd, src)
   if v:shell_error != 0
     echohl ErrorMsg
     echomsg 'formatprg: ' .. get(out, 0, 'failed')
@@ -386,7 +416,16 @@ def FormatBuffer()
 enddef
 nnoremap <silent> <leader>f <ScriptCmd>FormatBuffer()<CR>
 xnoremap <silent> <leader>f :LspFormat<CR>
-autocmd FileType markdown,sql xnoremap <buffer> <leader>f gq
+autocmd FileType sql xnoremap <buffer> <leader>f gq
+# Markdown: ,f and gw wrap at 55, ,F at 80.
+autocmd FileType markdown {
+  nnoremap <buffer> <silent> <leader>f <ScriptCmd>FormatBuffer(mdnarrow)<CR>
+  nnoremap <buffer> <silent> <leader>F <ScriptCmd>FormatBuffer()<CR>
+  nnoremap <buffer> <expr> gw WrapNarrow()
+  xnoremap <buffer> <expr> gw WrapNarrow()
+  nnoremap <buffer> <expr> gww WrapNarrow() .. '_'
+  xmap <buffer> <leader>f gw
+}
 
 # LspAutoFix only applies a fix when the diagnostic has exactly one candidate
 # (or one marked preferred); harper offers a list of spellings, so it declines

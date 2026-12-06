@@ -142,9 +142,18 @@ Insert/command mode pairs:
 **`^L`** jumps past the next closing quote or bracket on the line.
 
 `,f` formats through the language server where it offers formatting, and
-through `formatprg` where it does not (markdown → deno fmt, SQL → sqlfluff,
-TS/JS in a node project → that repo's own prettier); `gq` always uses
-`formatprg`. Visual-mode `,f` stays on the language server, which formats a
+through `formatprg` where it does not (SQL → sqlfluff, TS/JS in a node
+project → that repo's own prettier); `gq` always uses `formatprg`. Markdown
+has keys of its own, all through deno fmt:
+
+| Key | Result |
+|---|---|
+| `,f` | wrap the buffer at 55, the width a 59-column pane holds beside the line numbers |
+| `,F` | wrap the buffer at 80, the shape the file keeps on disk |
+| `gw{motion}`, `gww`, visual `gw` or `,f` | wrap those lines at 55; the cursor stays put |
+| `gq{motion}` | unwrap: one line per paragraph, for pasting somewhere narrow or handing to a model |
+
+`gggqG` / `gggwG` cover the whole document. Visual-mode `,f` stays on the language server, which formats a
 range — prettier reprints whole files and cannot. A `formatprg` that fails
 leaves the buffer untouched and reports its first error line.
 

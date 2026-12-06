@@ -1150,6 +1150,15 @@ cannot hold becomes one `**Header:** value` block per row instead; tables that
 fit stay tables. Glow exposes no knob for this: the one option glamour has turns
 cell wrapping off, which clips instead.
 
+*2026-12-06:* in vim, a third shape: wrapped at 55, which fits the 59-column
+scratchpad split (`prefix e`) beside vim's four line-number columns, so a draft
+reads there without the stutter and pastes as it reads. On Alex's choice, in
+markdown `,f` now wraps the buffer at 55 and `,F` at 80 (the on-disk shape
+above, still formatprg); `gw{motion}` wraps a range at 55 and `,f` on a
+selection is its alias, no longer `gq`'s. `gq` still unwraps. Vim's own `gw`
+ignores formatexpr and does not know markdown, so taking it in markdown buffers
+loses nothing used.
+
 ## D27 — One persistent Markdown scratchpad, explicit clipboard copy *(2026-09-22)*
 
 **Decision.** `~/.scratchpad/scratchpad.md` is the reusable draft, outside any repository
@@ -2552,3 +2561,40 @@ which pane is the session's.
   1dce5f4). A closed window ends it at once, but only when both the pinned
   program and the pod's image are from carman f48839b or later; with either
   one older, a closed window also waits out the timeout.
+
+## D48 — TLS clients on PATH offer post-quantum key exchange *(2026-12-07)*
+
+**Decision.** A TLS client that macOS ships at `/usr/bin` and that offers only
+classical key exchange is shadowed by nixpkgs' build, when it is one that
+gets used: `curl` and `openssl`, in `modules/home/pkgs.nix` (Mac only).
+
+**Why.** Recorded traffic can be decrypted once a quantum computer exists, so
+key exchange is the part that matters now. Measured on macOS 27.2.1 by
+capturing each client's ClientHello on a local listener:
+
+| Client | Offers |
+|---|---|
+| Apple's networking (URLSession, `nscurl`, Safari) | X25519MLKEM768 first |
+| `/usr/bin/ssh` (OpenSSH 10.5) | mlkem768x25519-sha256 first |
+| `/usr/bin/curl` 8.7.1, `/usr/bin/openssl` (LibreSSL 3.3.6) | classical only |
+| `/usr/bin/python3` 3.9.6 (LibreSSL 2.8.3), `ruby` 2.6, `perl` | classical only |
+| nixpkgs curl 8.23, openssl 3.5.9 | X25519MLKEM768 first |
+
+The nixpkgs pair verifies through the endpoint scanner: the shell's
+`CURL_CA_BUNDLE` and `SSL_CERT_FILE` name the scanner's bundle (D32), and
+api.anthropic.com negotiated X25519MLKEM768 with both.
+
+**Left alone.** ssh, scp, sftp and rsync: Apple's ssh already exchanges keys
+post-quantum, and carries the keychain integration. `python3`: Alex runs it
+about once in his history, and a nixpkgs python ahead of `/usr/bin/pip3`
+would split interpreter and installer. `ruby` and `perl`: nothing here uses
+them for the network. Homebrew: its Ruby is nixpkgs' (OpenSSL 3.5), but it
+downloads with `/usr/bin/curl`, which it prefers to any `HOMEBREW_CURL_PATH`
+(`select_tool` in `utils/tool.sh` reads the suggestion only when its own and
+the system's curl are both unusable). What it fetches is public and
+checksummed, it sends no credential, and formulae.brew.sh, ghcr.io and
+github.com end at the endpoint scanner anyway; a patch to brew would be the
+only way, and it is not worth carrying.
+
+**Revisit when.** Apple's curl or openssl moves to a library that offers
+ML-KEM (the shadow is then redundant), or python3 comes into real use.

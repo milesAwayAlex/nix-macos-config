@@ -5,6 +5,7 @@
 # editor autoread.
 {
   config,
+  lib,
   pkgs,
   ...
 }:
@@ -73,6 +74,17 @@ let
 in
 {
   home.packages = [ view ];
+
+  # A running server keeps the bindings it last read, and they name store
+  # paths: without a reload, `prefix e` and `g` stay on the old generation's
+  # Vim and scripts. A server tmux cannot talk to (none, or another version)
+  # is left alone.
+  home.activation.tmuxReload = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
+    tmux=${config.programs.tmux.package}/bin/tmux
+    if "$tmux" info >/dev/null 2>&1; then
+      run "$tmux" source-file "$HOME/.config/tmux/tmux.conf" || true
+    fi
+  '';
 
   # Keep Markdown workspace discovery inside the draft's directory, even
   # when the file is opened from a different working directory.

@@ -20,6 +20,10 @@
       yq-go # mikefarah's yq (the `yq` attr is the unrelated python wrapper)
     ]
     ++ lib.optionals stdenv.hostPlatform.isDarwin [
+      # Shadow /usr/bin's LibreSSL builds, which offer only classical key
+      # exchange; these offer X25519MLKEM768 first (D48).
+      curl
+      openssl
       hack-font # terminal font; HM copies it into ~/Library/Fonts/HomeManager
       # The GitHub build of UTM carries no Sparkle updater, so a cask would
       # freeze it as surely as nix does — and nix at least moves it on a flake
