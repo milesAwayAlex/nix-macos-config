@@ -24,11 +24,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1796619874,
-        "narHash": "sha256-uPRnnbuzClF+WvGDLVU4QgbfY3eDQAN9rsdpo0Qc+XU=",
+        "lastModified": 1796723748,
+        "narHash": "sha256-7FFWC1UcOV3rzyfwgcSVabX7gdA7a7TSy/qHIUghvxA=",
         "owner": "milesAwayAlex",
         "repo": "carman",
-        "rev": "05d40a9e271e03cf517fe715f76455050efbaab7",
+        "rev": "6f1f2adfe3cc846d6102ab19d3b7beabe566f577",
         "type": "github"
       },
       "original": {
@@ -145,11 +145,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1795732247,
-        "narHash": "sha256-QDGqVRU0944bwqnA36o57Xzyog7TXP3fK82hRjEhRAU=",
+        "lastModified": 1796689068,
+        "narHash": "sha256-MIFtBIveh6xg8R3EjEfSqxWeyLyCM6jqFqroWA1vxvY=",
         "owner": "nixos-lima",
         "repo": "nixos-lima",
-        "rev": "990dd1a9293a5cf732b1be850f5509dc1bb4d0c8",
+        "rev": "ed77778cca81f327be3b8de85b6fa0e37a6cfe8e",
         "type": "github"
       },
       "original": {
@@ -188,11 +188,11 @@
     "vim9-lsp": {
       "flake": false,
       "locked": {
-        "lastModified": 1796230210,
-        "narHash": "sha256-Vsn303Ll8ggBzm398d5l6LJJaRxCzUwoETl3+X9EqEY=",
+        "lastModified": 1796743745,
+        "narHash": "sha256-PIFFNdwQ2CC+GNFja6si6NP6MUTbqVAxIICPloLDzpM=",
         "owner": "yegappan",
         "repo": "lsp",
-        "rev": "7d7d11d61dac33af2b011ae173a129d25cc8ac6e",
+        "rev": "c6bf81c9e28c47fd8b16a358376db447ed4577ae",
         "type": "github"
       },
       "original": {
