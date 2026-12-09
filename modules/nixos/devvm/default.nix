@@ -621,6 +621,14 @@ in
         depends = [ stateDir ];
       };
       systemd.services.k3s.unitConfig.RequiresMountsFor = "/var/lib/rancher";
+      # nofail leaves the bind unordered against local-fs.target, so the
+      # boot's tmpfiles pass can write the k3s module's links (images,
+      # manifests) onto the root filesystem underneath it, and k3s then
+      # imports and applies whatever the state disk last held. Laying them
+      # again here, with the bind in place, keeps k3s on this generation's.
+      systemd.services.k3s.serviceConfig.ExecStartPre = [
+        "${config.systemd.package}/bin/systemd-tmpfiles --create --prefix=/var/lib/rancher"
+      ];
     })
   ];
 }

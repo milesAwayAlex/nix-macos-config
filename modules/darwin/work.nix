@@ -60,9 +60,9 @@ let
   };
   attendLog = "${config.users.users.${config.system.primaryUser}.home}/Library/Logs/dispatcher-attend.log";
 
-  # The CA bundle the employer's endpoint scanner builds for nix and keeps
-  # current: the stock roots, the machine's, and its own.
-  scannerCaBundle = "/Library/Application Support/AikidoSecurity/EndpointProtection/run/endpoint-protection-nix-combined-ca.pem";
+  # The CA bundle the employer's endpoint scanner keeps current: the stock
+  # roots, the machine's, and its own.
+  scannerCaBundle = "/Library/Application Support/Spare/DeviceProtection/ca-bundle.pem";
   # What the nix daemon is pointed at instead of either bundle by name: a
   # link, aimed at every switch (below).
   buildCaBundle = "/etc/nix/build-ca-certificates.crt";
@@ -101,10 +101,9 @@ in
   nixpkgs.overlays = [ self.inputs.carman.overlays.default ];
 
   # The endpoint scanner re-signs TLS to the package hosts — Go's proxy,
-  # GitHub, npm, crates.io, PyPI — under a root of its own. Its nix rule puts
-  # `ssl-cert-file` in nix.conf, which covers nix's own downloads; a
-  # fixed-output build is handed NIX_SSL_CERT_FILE from the daemon's
-  # *environment* instead, where nix-darwin puts the stock bundle, so every
+  # npm, crates.io, PyPI — under a root of its own. A fixed-output build is
+  # handed NIX_SSL_CERT_FILE from the daemon's *environment*, where
+  # nix-darwin puts the stock bundle, so every
   # fetcher that verifies — Go modules, npm and cargo vendoring, git — fails
   # on an unknown authority (D32). The daemon gets the scanner's bundle, then,
   # and through a link rather than by name: the same variable decides the
@@ -116,14 +115,26 @@ in
   # scanner's own exports (D10).
   launchd.daemons.nix-daemon.serviceConfig.EnvironmentVariables.NIX_SSL_CERT_FILE = buildCaBundle;
   # nix.conf names the same link, so the `nix` you run — flake inputs come
-  # from GitHub in the client — trusts it without the scanner's nix.conf block.
+  # from GitHub in the client — trusts it too.
   nix.settings.ssl-cert-file = buildCaBundle;
+  # A running daemon keeps the target it resolved at start, so a re-aimed
+  # link restarts it, the way nix-darwin does for a changed nix.conf.
   system.activationScripts.preActivation.text = ''
     install -d -m 0755 /etc/nix
+    caWas="$(readlink ${buildCaBundle} || true)"
     if [ -r ${lib.escapeShellArg scannerCaBundle} ]; then
       ln -sfn ${lib.escapeShellArg scannerCaBundle} ${buildCaBundle}
     else
       ln -sfn ${config.environment.variables.NIX_SSL_CERT_FILE} ${buildCaBundle}
+    fi
+    if [ "$(readlink ${buildCaBundle})" != "$caWas" ] && launchctl print system/org.nixos.nix-daemon >/dev/null 2>&1; then
+      echo "restarting nix-daemon for its CA bundle..." >&2
+      launchctl kill HUP system/org.nixos.nix-daemon
+      while ! ${config.nix.package}/bin/nix-store --store daemon -q --hash ${config.nix.package} >/dev/null 2>&1; do
+        echo "waiting for nix-daemon" >&2
+        sleep 1
+        launchctl kickstart system/org.nixos.nix-daemon
+      done
     fi
   '';
 
@@ -137,6 +148,10 @@ in
     # rest for the cluster's services and builds. A running VM keeps the old
     # size until the instance copy is re-synced (DEVVM.md, What a change costs).
     memory = "20GiB";
+
+    # 8 of the M1 Max's 10 cores: six left agent builds waiting on CPU half
+    # the time. The same re-sync as memory applies.
+    cpus = 8;
 
     # The cluster's images outgrew the default 40: a sparse file, so the
     # room costs nothing until used. Read at creation; an existing disk is

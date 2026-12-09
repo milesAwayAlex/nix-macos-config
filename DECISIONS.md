@@ -183,6 +183,20 @@ against HM's read-only symlinks that fails or replaces the link. The next
 `just switch` then complains ("existing file in the way") — the fix is
 moving the fresh Aikido block into `~/.bashrc.local` and re-switching.
 
+Removal has the converse gap (observed 2026-12-11 on `work`): Aikido's
+uninstaller cleans only the files it wrote itself (`pip.conf`), so the
+block moved into `~/.bashrc.local` and the one in `~/.gemrc` survive it,
+still naming the deleted bundles. Their `SSL_CERT_FILE`/`CURL_CA_BUNDLE`
+then fail curl and every OpenSSL tool with error 77, and the
+`NODE_EXTRA_CA_CERTS` makes Node warn. After an uninstall, delete the
+`# aikido-endpoint-*-start`…`-end` blocks from both files and `just switch`
+to re-aim D32's link.
+
+Aikido's successor, Spare Device Protection (2026-12-11), writes its exports
+to `~/.zshenv` alone and leaves the bash files untouched. `~/.bashrc.local`
+evaluates that block out of `~/.zshenv` at each shell start, so bash follows
+its updates and loses the exports when its uninstaller removes the block.
+
 **Revisit when.** Aikido's write behavior turns out to be more aggressive
 than observed, or the 1Password/secrets step re-homes what the hook carries.
 
@@ -1303,6 +1317,8 @@ it. What it does not do is follow the scanner between switches: installed
 after a switch, builds keep failing as before until the next one; removed
 after a switch, the link dangles and the daemon's downloads fail until the
 next one — the same exposure the scanner's own nix.conf line already carries.
+"The next one" includes a daemon restart, which the switch performs when it
+re-aims the link (dated note below).
 
 **Why not the alternatives.** `security.pki.certificateFiles` wants the
 certificate at evaluation time, which puts the employer's root, organisation
@@ -1343,6 +1359,19 @@ new flake input) failed with curl 60, "unable to get local issuer
 certificate", while the daemon was fine. The client's trust no longer waits
 on the scanner rewriting a store file after each switch. A block it still
 adds comes later in the file and names the bundle the link points at.
+
+*2026-12-11:* The employer replaced Aikido with its own scanner, Spare
+Device Protection; the link now aims at its `ca-bundle.pem` (stock roots
+plus its own). It writes no nix.conf block, and its current root is
+name-constrained to package registries (npm, PyPI, Go's proxy, crates.io,
+ghcr.io and the like), so GitHub and cache.nixos.org are not re-signed; its
+next root drops that constraint. Uninstalling Aikido showed that a running
+daemon keeps the link target it resolved at start: with the link re-aimed
+at the stock bundle, the daemon still named Aikido's deleted file in curl
+77 until it was restarted. Activation now restarts the daemon when it
+re-aims the link, as nix-darwin does for a changed nix.conf (HUP, then wait
+until it answers). That happens only when the target changes — the scanner
+installed or removed — not on every switch.
 
 ## D33 — Claude Code gets carman's memory through the `claude` function *(2026-11-19)*
 
