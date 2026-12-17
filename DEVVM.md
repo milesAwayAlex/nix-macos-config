@@ -92,7 +92,8 @@ long as `devvm.dockerShims` is off for the host.
 
        git clone ~/code/tmp/nix-macos-config ~/code-shared/nix-macos-config
        just devvm-shell nixos-rebuild boot --flake /Users/alex/code-shared/nix-macos-config#devvm --sudo
-       limactl restart devvm
+       just devvm-down
+       just devvm-up
 
    `boot` and a restart rather than `switch`: this generation moves sshd's
    keys, adds a user, formats and mounts a disk and starts k3s, and a clean
@@ -116,7 +117,8 @@ long as `devvm.dockerShims` is off for the host.
    and the attribute named because the seed's hostname is not ours:
 
        NIX_SSHOPTS="-F $HOME/.lima/devvm/ssh.config" nixos-rebuild boot --flake .#devvm-builder --build-host lima-devvm --target-host lima-devvm --sudo
-       limactl restart devvm
+       just devvm-down
+       just devvm-up
 
    The Mac evaluates and ships the derivations; the guest builds and installs
    its own system as before. The seed accepts this because nixos-lima's module
@@ -164,6 +166,10 @@ long as `devvm.dockerShims` is off for the host.
   sleeping Mac freezes the guest. The display still sleeps and locks, on
   battery the Mac sleeps as usual, and `just devvm-down` lets it sleep on AC
   again. `pmset -g assertions` shows the `caffeinate` that holds it.
+  Only the job takes that assertion: a VM started any other way, such as
+  `limactl restart devvm`, runs without it and the Mac sleeps at the next
+  lid close. Restart with `just devvm-down`, `just devvm-up`; `devvm-doctor`
+  says "started by hand" when this has happened.
 - **`devvm-doctor` is the first thing to run when anything looks off.** It
   checks the instance, the guest over ssh, every forwarded port, the guest's
   clock, disks, mounts and failed units, and on a cluster the API, the node's
@@ -293,7 +299,7 @@ the images and the disk sizes are honoured only at creation.
 | Change | Where | Then |
 |---|---|---|
 | Anything in the guest's NixOS config | `modules/nixos/devvm` | `just devvm-rebuild` |
-| The lima units themselves, `lima-init` and `lima-guestagent` — the agent's PATH, say | `modules/nixos/devvm` | `just devvm-rebuild`, then `limactl restart devvm`: neither unit restarts at a switch, by design (D22) |
+| The lima units themselves, `lima-init` and `lima-guestagent` — the agent's PATH, say | `modules/nixos/devvm` | `just devvm-rebuild`, then `just devvm-down`, `just devvm-up`: neither unit restarts at a switch, by design (D22) |
 | lima itself (`devvm.package`, nixpkgs' by default) | `flake.lock` | `just switch`; the running host agent is the old lima until `just devvm-down`, `just devvm-up` |
 | The launchd job that keeps the VM | `modules/darwin/devvm.nix` | `just switch` reloads a job whose plist changed, and that restarts the VM. The job names `devvm-run` by its profile path so that nothing else — a new lima, a nixpkgs bump — changes the plist |
 | Whether the Mac stays awake for the VM (`devvm.keepAwake`) | `hosts/<host>.nix`, or `modules/darwin/work.nix` | `just switch`, then `just devvm-down`, `just devvm-up`: the assertion is taken when the VM starts |
@@ -345,10 +351,10 @@ set `devvm.stateDiskSize` to match, so the next machine is created that way.
   To compare real KVM, temporarily expose `/dev/kvm` in the instance. This
   restarts the builder and its containers; it does not change the template:
 
-      limactl stop devvm
+      just devvm-down
       cp ~/.lima/devvm/lima.yaml ~/.lima/devvm/lima.yaml.before-kvm
       sed 's/^nestedVirtualization: false$/nestedVirtualization: true/' ~/.lima/devvm/lima.yaml.before-kvm > ~/.lima/devvm/lima.yaml
-      limactl start devvm --tty=false
+      just devvm-up
       just devvm-kvm-check
 
   The KVM check refuses to fall back to TCG. Repeat it to check intermittent
@@ -358,9 +364,9 @@ set `devvm.stateDiskSize` to match, so the next machine is created that way.
   output, including when the guest hangs. Restore the normal configuration
   after testing:
 
-      limactl stop devvm
+      just devvm-down
       cp ~/.lima/devvm/lima.yaml.before-kvm ~/.lima/devvm/lima.yaml
-      limactl start devvm --tty=false
+      just devvm-up
 
   Use the saved YAML rather than `limactl edit --nested-virt`: with lima
   2.1.3 that command also replaced newlines in the readiness script with
@@ -378,11 +384,11 @@ set `devvm.stateDiskSize` to match, so the next machine is created that way.
   `just devvm-shell journalctl -u devvm-state-disk -u sshd-keygen` says which.
   sshd's units require the mount, so a key can only be missing there if the
   disk is; a key that turns up on the OS disk instead means a generation from
-  before that requirement — `just devvm-rebuild`, `limactl restart devvm`.
+  before that requirement — `just devvm-rebuild`, `just devvm-down`, `just devvm-up`.
 - **`devvm-up` ends with `DEGRADED`.** Expected once, on the seed (bootstrap
   step 2). On this configuration it means the kubeconfig copy failed:
   `just devvm-shell journalctl -u k3s -u devvm-kubeconfig`, then
-  `limactl restart devvm`.
+  `just devvm-down`, `just devvm-up`.
 - **`devvm-rebuild`: "cannot copy … to /boot/kernels/…: No space left on
   device".** The EFI partition is full of kernels from generations the menu
   still lists — a guest from before the one-entry menu — or a half-copied
@@ -430,7 +436,7 @@ set `devvm.stateDiskSize` to match, so the next machine is created that way.
   (`just devvm-shell journalctl -u k3s -u devvm-kubeconfig`); `kubectx` to
   another context meanwhile. **"certificate signed by unknown authority".**
   Another cluster owns localhost:6443 — Rancher Desktop — and lima logged a
-  failed forward. Stop it, `limactl restart devvm`.
+  failed forward. Stop it, `just devvm-down`, `just devvm-up`.
 - **A forwarded port takes a connection on the Mac and drops it at once —
   `connection reset by peer`, `EOF`, an empty reply — while the same port
   answers in the guest.** The forwards are stale: the guest agent restarted
@@ -442,7 +448,7 @@ set `devvm.stateDiskSize` to match, so the next machine is created that way.
   `~/.lima/devvm/ha.stderr.log` says `grpc: the client connection is closing`
   once per attempt. ssh rides a forward of its own, so the builder,
   `limactl shell` and the nerdctl wrappers all keep working, which is how
-  this goes unnoticed. `limactl restart devvm` is the cure; restarting the
+  this goes unnoticed. `just devvm-down`, `just devvm-up` is the cure; restarting the
   agent again is not. Two things keep it away. The guest's lima units no
   longer restart at a switch, which is what used to restart the agent; and
   lima here is 2.3.0, taken ahead of the release train for this fix (D36),
@@ -463,7 +469,7 @@ set `devvm.stateDiskSize` to match, so the next machine is created that way.
 - **A `LoadBalancer` or `NodePort` service answers in the guest and not on
   the Mac.** The guest agent has no `kubectl` to watch services with: a
   generation from before k3s's was on its PATH, or one since, not yet
-  restarted into — `just devvm-rebuild`, `limactl restart devvm`. The check
+  restarted into — `just devvm-rebuild`, `just devvm-down`, `just devvm-up`. The check
   is the watch itself, a `kubectl` process the agent keeps running:
   `just devvm-shell pgrep -a kubectl` (by name — k3s's multicall binary
   blanks its arguments). With the watch running, look

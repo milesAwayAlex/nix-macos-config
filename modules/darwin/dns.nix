@@ -121,6 +121,13 @@ let
       hide-identity: yes
       hide-version: yes
       prefetch: yes
+      # A cached name keeps resolving through a stalled line (D49): a fresh
+      # answer is tried first, an expired one served only if none comes in 1.8s.
+      serve-expired: yes
+      serve-expired-client-timeout: 1800
+      serve-expired-ttl: 14400
+      # Keep probing servers marked down, so recovery after a stall is prompt.
+      infra-keep-probing: yes
       qname-minimisation: yes
       harden-glue: yes
       harden-dnssec-stripped: yes

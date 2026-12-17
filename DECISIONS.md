@@ -2627,3 +2627,36 @@ only way, and it is not worth carrying.
 
 **Revisit when.** Apple's curl or openssl moves to a library that offers
 ML-KEM (the shadow is then redundant), or python3 comes into real use.
+
+## D49 — unbound serves an expired answer when a fresh one does not come *(2026-12-16)*
+
+**Decision.** unbound keeps answering for names it has cached while the line
+is stalled: `serve-expired` (RFC 8767) with `serve-expired-client-timeout:
+1800`, so it asks for a fresh answer first and serves the expired one only
+when none arrives within 1.8 s; nothing more than four hours past its expiry
+(`serve-expired-ttl: 14400`); expired answers go out with unbound's 30 s TTL,
+so clients ask again soon. `infra-keep-probing` keeps unbound probing servers
+it has marked down, so it does not go on avoiding them after the stall.
+
+**Why.** Measured on `work` over 24 hours (2026-12-15/16): on a slow home line
+(about 10–13 Mbit/s), any large download made the router queue for 2–4 s,
+and lookups then timed out: 1,833 blocky upstream failures in the 21 samples
+over 1 MB/s against 271 in the 66 quiet ones. Full recursion needs several
+round trips, each stuck behind the queue, so it fails first; the names that
+failed were ones resolved all day (github.com, the registries, the model
+APIs). 1.8 s leaves room inside blocky's 5 s upstream timeout. Four hours
+rather than RFC 8767's suggested one to three days, because the stalls seen
+lasted minutes to about an hour.
+
+**What it costs.** A name whose address moved during a stall is answered with
+the old address for a while, which mostly fails as the lookup would have.
+Blocking is unaffected (blocky is in front), and the stale data was validated
+when fresh. `prefetch: yes` was already on, so no new background traffic.
+
+**What it does not do.** A name not in the cache still needs full recursion
+through the queue; the cache is in memory, so a restart empties it. The fix
+for the queue itself is at the router (smart queue management). Quad9 stays
+what D21 makes it: blocky's last resort when unbound fails, not a forwarder.
+
+**Revisit when.** Stale answers are seen to break something, or the home line
+has queue management and blocky's failure count stays near zero under load.
